@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Panier</title>
+    <style>
+        body { background: #fdf5e6; font-family: sans-serif; padding: 15px; margin: 0; }
+        .card { background: white; padding: 15px; border-radius: 20px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .order-box { border-left: 5px solid #27ae60; opacity: 0.8; }
+        textarea { width: 100%; border-radius: 15px; padding: 10px; border: 1px solid #ddd; margin-top: 10px; box-sizing: border-box; }
+        .btn-order { width: 100%; padding: 18px; background: #e67e22; color: white; border: none; border-radius: 15px; font-weight: bold; margin-top: 20px; }
+        .back { margin-bottom: 15px; display: inline-block; text-decoration: none; color: #333; }
+    </style>
+</head>
+<body>
+    <a href="index.html" class="back">← Retour Menu</a>
+    <h1>🛒 Panier Table <span id="table-display"></span></h1>
+
+    <div id="basket-content"></div>
+
+    <div id="submit-section">
+        <h3>Demande spécifique (Allergies, Cuisson...) :</h3>
+        <textarea id="notes" placeholder="Ex: Sans oignons svp..."></textarea>
+        <button class="btn-order" onclick="sendToKitchen()">COMMANDER TOUT</button>
+    </div>
+
+    <hr>
+    <h3>Commandes envoyées :</h3>
+    <div id="sent-content"></div>
+
+   <script type="module">
+    // Importation des modules Firebase
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, push, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    // --- CONFIGURATION FIREBASE (À vérifier avec tes infos) ---
+    const firebaseConfig = { 
+        databaseURL: "https://resto3d-19780-default-rtdb.europe-west1.firebasedatabase.app/" 
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // On récupère le numéro de table stocké
+    const tableId = localStorage.getItem('table_id') || "Inconnue";
+    document.getElementById('table-display').innerText = tableId;
+
+    // --- FONCTION RENDUE PUBLIQUE POUR LE BOUTON ---
+    window.sendToKitchen = function() {
+        const basket = JSON.parse(localStorage.getItem('basket')) || [];
+        const notes = document.getElementById('notes').value;
+        
+        if (basket.length === 0) {
+            alert("Votre panier est vide !");
+            return;
+        }
+
+        // Envoi vers Firebase
+        const ordersRef = ref(db, 'commandes');
+        push(ordersRef, {
+            table: tableId,
+            plats: basket,
+            notes: notes,
+            status: "En préparation",
+            timestamp: Date.now()
+        }).then(() => {
+            // Une fois envoyé, on vide le panier local
+            localStorage.setItem('basket', '[]');
+            alert("✅ Commande envoyée avec succès !");
+            location.reload(); // Rafraîchit pour afficher dans "Commandes envoyées"
+        }).catch((error) => {
+            console.error("Erreur Firebase:", error);
+            alert("Erreur lors de l'envoi. Vérifie ta connexion.");
+        });
+    };
+
+    // --- AFFICHAGE DU PANIER LOCAL ---
+    function refreshUI() {
+        const basket = JSON.parse(localStorage.getItem('basket')) || [];
+        const cont = document.getElementById('basket-content');
+        
+        if(basket.length === 0) {
+            cont.innerHTML = "<p style='text-align:center; opacity:0.5;'>Votre panier est vide.</p>";
+            document.getElementById('submit-section').style.display = 'none';
+        } else {
+            cont.innerHTML = basket.map(p => `
+                <div class="card">
+                    <span>${p.nom}</span>
+                    <b>${p.prix}</b>
+                </div>
+            `).join('');
+            document.getElementById('submit-section').style.display = 'block';
+        }
+    }
+
+    // --- SUIVI DES COMMANDES EN TEMPS RÉEL ---
+    onValue(ref(db, 'commandes'), (snap) => {
+        const data = snap.val();
+        const sentCont = document.getElementById('sent-content');
+        sentCont.innerHTML = "";
+        
+        if (data) {
+            for(let id in data) {
+                if(data[id].table === tableId) {
+                    sentCont.innerHTML += `
+                        <div class="card order-box">
+                            <div>
+                                <strong>${data[id].plats.map(p => p.nom).join(', ')}</strong>
+                                <div style="font-size:11px; opacity:0.6;">Reçu à ${new Date(data[id].timestamp).toLocaleTimeString()}</div>
+                            </div>
+                            <div style="color:green; font-size:12px; font-weight:bold;">${data[id].status}</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+    });
+
+    refreshUI();
+</script>
+</body>
+</html>
